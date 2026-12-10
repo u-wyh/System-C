@@ -1,4 +1,5 @@
 #include <arpa/inet.h>
+#include <cerrno>
 #include <csignal>
 #include <chrono>
 #include <cstring>
@@ -35,7 +36,7 @@ void print_usage(const char* prog) {
          << " [host] [port] [clients] [messages_per_client] [interval_ms]\n"
          << "Defaults:\n"
          << "  host=127.0.0.1\n"
-         << "  port=8080\n"
+         << "  port=" << Options{}.port << "\n"
          << "  clients=500\n"
          << "  messages_per_client=2000\n"
          << "  interval_ms=2\n";
@@ -51,16 +52,17 @@ bool parse_int(const char* text, int& value) {
     return true;
 }
 
-bool recv_line(int sock, string& line) {
-    line.clear();
-    char ch = 0;
+bool recv_line(int sock, string& pending) {
+    char buffer[4096];
     while (g_running) {
-        ssize_t n = recv(sock, &ch, 1, 0);
+        const auto newline = pending.find('\n');
+        if (newline != string::npos) {
+            pending.erase(0, newline + 1);
+            return true;
+        }
+        ssize_t n = recv(sock, buffer, sizeof(buffer), 0);
         if (n > 0) {
-            line.push_back(ch);
-            if (ch == '\n') {
-                return true;
-            }
+            pending.append(buffer, static_cast<size_t>(n));
             continue;
         }
         if (n == 0) {
@@ -98,6 +100,7 @@ void client_worker(const Options& opt, int id) {
         return;
     }
     g_connect_ok++;
+    string pending;
 
     for (int i = 0; i < opt.messages_per_client && g_running; ++i) {
         if (opt.interval_ms > 0) {
@@ -111,8 +114,7 @@ void client_worker(const Options& opt, int id) {
         }
         g_sent++;
 
-        string reply;
-        if (!recv_line(sock, reply)) {
+        if (!recv_line(sock, pending)) {
             break;
         }
         g_received++;
