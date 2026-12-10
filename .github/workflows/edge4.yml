@@ -1,0 +1,36 @@
+name: Edge 4 client arguments
+
+on:
+  push:
+    paths:
+      - 'Edge 4/client.cpp'
+      - '.github/workflows/edge4.yml'
+  pull_request:
+    paths:
+      - 'Edge 4/client.cpp'
+      - '.github/workflows/edge4.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify invalid arguments exit before starting clients
+        run: |
+          g++ -std=c++17 -Wall -Wextra -pthread 'Edge 4/client.cpp' -o /tmp/edge4-client
+          if /tmp/edge4-client 127.0.0.1 4294967297 > /tmp/edge4-client.log 2>&1; then exit 1; fi
+          grep -x 'Invalid port: 4294967297' /tmp/edge4-client.log
+          if /tmp/edge4-client 127.0.0.1 65536 > /tmp/edge4-client.log 2>&1; then exit 1; fi
+          grep -x 'Invalid port: 65536' /tmp/edge4-client.log
+          if /tmp/edge4-client 127.0.0.1 8081 -1 > /tmp/edge4-client.log 2>&1; then exit 1; fi
+          grep -x 'Invalid clients: -1' /tmp/edge4-client.log
+          if /tmp/edge4-client 127.0.0.1 8081 1 -1 > /tmp/edge4-client.log 2>&1; then exit 1; fi
+          grep -x 'Invalid messages_per_client: -1' /tmp/edge4-client.log
+          if /tmp/edge4-client 127.0.0.1 8081 1 1 -1 > /tmp/edge4-client.log 2>&1; then exit 1; fi
+          grep -x 'Invalid interval_ms: -1' /tmp/edge4-client.log
